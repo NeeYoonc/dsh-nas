@@ -53,6 +53,7 @@ scripts/connect-local.bat                # Windows：双击后按提示输入 NA
 - 安装向导可留空端口（用打包默认）；卸载向导默认**保留数据**，选「彻底删除」才清数据。
 - 卸载走 Web UI，命令行卸载会被平台拒绝。
 - 回退旧版：Web UI 卸载（保持默认「保留数据」）→ 装旧版包 → 直接启动。数据**不再按版本隔离**（与桌面端一致）：固定 `<数据目录>/.dsh`，升级 / 重装 / 回滚读写同一份，插件、凭据、配置、会话天然保留；首次升级会自动把旧版本目录里的数据搬到数据根，旧目录留软链（回滚仍可读）。
+- 升级不会因「旧配置项被新版移除」而起不来：`start.sh` 启动前读后端 dsh 版本，把**已知被移除、且仍留在 `profiles/*/cordis.patch.yml` 里的配置项自动注释并备份**（`cordis.patch.yml.bak-<时间戳>`），正常启动零输出。已知规则：`agent-loop.agents`（dsh 0.3.0 起移除，改用 `ctx.agents` API）—— 0.2.x 上该键仍然有效，守卫按版本判断，不会误改。
 
 ## 账号登录（仅回环地址可用）
 
@@ -270,7 +271,7 @@ https://ssp.dnof.net/
 | `DSH_NODE_DIST` / `DSH_GIT_BIN` / `DSH_TSC_MEM` | 自探测 / 自探测 / 可用内存 75% | node 发行版目录 / git 可执行路径 / tsc 堆上限（MB） |
 | `DSH_NPM_REGISTRY` / `DSH_TOKEN_FILE` / `DSH_GIT_PUSH_CONFIG` | 国内镜像 / 自动探测 / 工作区 `config.json` | 补包 registry / GitHub token 文件 / 取 githubToken 的配置路径 |
 | `DSH_KEEP_DATA` / `DSH_UNINSTALLING` / `DSH_DEPS_RETRIED` | `1` / 空 / 空 | 远程卸载 `0`=连数据删 / 卸载语境（`stop` 输出「已卸载」）/ `fix-deps` 防递归标记 |
-| `DSH_HOME` / `DSH_HOME_PARENT` / `DSH_PORT` | 套件数据目录 / 其父目录 / 运行时端口 | dsh 数据与 profile 根（wrapper 尊重已导出值）/ PID 与 `dsh-proxy.log` 落点 / 生成物端口运行时值 |
+| `DSH_HOME` / `DSH_HOME_DIR` / `DSH_HOME_PARENT` / `DSH_PORT` | dsh 数据目录 / 同上的内部解析结果 / 其父目录 / 运行时端口 | dsh 数据与 profile 根（wrapper 尊重已导出值）/ 启动脚本内部统一引用的 home 路径 / PID 与 `dsh-proxy.log` 落点 / 生成物端口运行时值 |
 | `DSH_CLIENT_VERSION` / `DSH_CLIENT_COMMIT_HASH` / `DSH_CLIENT_TITLE` | 打包注入 | 名牌小字版本与标题 |
 | `DSH_SLIM_SKIP_NATIVE` / `DSH_REPAIR_DRY_RUN` | `0` / `0` | 跳过 native 构建（留档脚本用）/ 守护只打印将停的 PID 不真停 |
 | `DS_FETCH_TOKEN` / `DS_FETCH_GIT_URL` / `DSH_GIT_MIRROR_PREFIX` | 空 / 官方仓库 / 空（关） | 拉源码 token（等价 `--token`）/ git 远端覆盖 / GitHub 镜像前缀（如 `https://gh-proxy.com/`） |

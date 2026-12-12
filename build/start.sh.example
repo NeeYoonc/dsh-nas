@@ -1817,10 +1817,89 @@ cmd_fix_owner() {
 }
 
 # ---------- start ----------
+# ---------- 配置兼容守卫（2026-12-12）----------
+# 背景：新版 dsh 会删除旧配置项（例如 0.3.0 移除了 agent-loop.agents）。旧 profile 的
+#   cordis.patch.yml 里残留这些键，会让【必需插件】校验失败 → 整个启动中止：
+#     dsh: startup failed: 1 required plugin did not activate
+#     ValidationError: $..agents expected nullable but got
+#   （真机 2026-12-12 实测：升级到 0.3.0-alpha.1 后套件起不来，只能人工删配置解决）
+# 做法：启动前扫描各 profile，把【白名单里、且当前 dsh 版本已移除】的配置项整块注释掉，
+#   先做备份（<file>.bak-<时间戳>），只动白名单条目，绝不碰其它配置；无改动时零输出。
+# 新增规则：在 GUARD_RULES 里加一行 `最低版本|插件 id|配置键`（只比前三段数字）。
+GUARD_RULES="0.3.0|agent-loop|agents"
+
+# 版本比较：不用 sort -V（busybox/DSM 老 coreutils 不一定支持），纯 awk 比前三段数字
+_ver_ge() {
+  awk -v a="$1" -v b="$2" 'BEGIN{
+    n=split(a,x,"[.-]"); m=split(b,y,"[.-]")
+    for(i=1;i<=3;i++){
+      ax=(i<=n)?x[i]+0:0; ay=(i<=m)?y[i]+0:0
+      if(ax>ay) exit 0
+      if(ax<ay) exit 1
+    }
+    exit 0
+  }'
+}
+
+dsh_runtime_version() {
+  local pj="$DSH_DIR/node_modules/@deepseek-ai/dsh/package.json"
+  [ -f "$pj" ] || return 1
+  "$NODE_BIN" -e 'try{process.stdout.write(String(require(process.argv[1]).version||""))}catch(e){}' "$pj" 2>/dev/null
+}
+
+guard_profile_config() {
+  local _ver
+  _ver="$(dsh_runtime_version)" || return 0
+  [ -n "$_ver" ] || return 0
+  local _pf _gate _tid _tkey _tmp _ts
+  _ts="$(date +%Y%m%d-%H%M%S)"
+  for _pf in "$DSH_HOME_DIR"/profiles/*/cordis.patch.yml; do
+    [ -f "$_pf" ] && [ -w "$_pf" ] || continue
+    while IFS='|' read -r _gate _tid _tkey; do
+      [ -n "${_gate:-}" ] || continue
+      _ver_ge "$_ver" "$_gate" || continue
+      _tmp="$_pf.compat.$$"
+      awk -v tid="$_tid" -v tkey="$_tkey" '
+        BEGIN { inblk=0; skip=0; changed=0 }
+        function ind(s) { match(s, /^[ \t]*/); return RLENGTH }
+        function mark(s, pad) { return substr(s, 1, pad) "# [dsh-compat] " substr(s, pad+1) }
+        { line=$0
+          if (skip) {
+            if (line ~ /^[ \t]*$/) { print line; next }
+            if (ind(line) > base) { print mark(line, ind(line)); changed=1; next }
+            skip=0
+          }
+          if (line ~ /^- id:[ \t]*/) {
+            id=line; sub(/^- id:[ \t]*/, "", id); sub(/[ \t]*#.*$/, "", id)
+            gsub(/["\047]/, "", id); sub(/[ \t]+$/, "", id)
+            inblk=(id==tid); print line; next
+          }
+          if (inblk && line ~ ("^[ \t]+" tkey ":")) {
+            base=ind(line); print mark(line, base); changed=1; skip=1; next
+          }
+          print line
+        }
+        END { exit (changed ? 0 : 1) }
+      ' "$_pf" > "$_tmp" 2>/dev/null
+      if [ $? -eq 0 ]; then
+        cp -a "$_pf" "${_pf}.bak-${_ts}" 2>/dev/null || true
+        cat "$_tmp" > "$_pf"
+        echo "  [compat] 已注释被 dsh ${_ver} 移除的配置项 ${_tid}.${_tkey}（备份 ${_pf}.bak-${_ts}）"
+      fi
+      rm -f "$_tmp"
+    done <<EOF
+$GUARD_RULES
+EOF
+  done
+  return 0
+}
+
 cmd_start() {
   # pnpm storeDir 记录自愈：随包记录来自打包机，目标机可能不匹配 → 一切 pnpm 操作失败。
   #   只读几个小文件、无网络；仅在真改动或异常时打印（正常启动零噪音）。
   fix_pnpm_store_dir 2>&1 | grep -v "已一致" || true
+  # 配置兼容守卫：新版移除的配置项会让必需插件校验失败 → 启动前自动注释（带备份）
+  guard_profile_config
   # dsh 命令软链：让系统里直接敲 `dsh` 调 DSH CLI（优先 /usr/bin——
   # 群晖 SSH 的 PATH 只含 /usr/bin:/bin:/usr/sbin:/sbin，不含 /usr/local/bin）。
   # 放在 is_running 之前：无论 DSH 是否已在运行，start 时都确保软链存在；
