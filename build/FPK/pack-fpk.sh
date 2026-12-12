@@ -124,8 +124,8 @@ CFG_DISTRIBUTOR="${FPKCFG_DISTRIBUTOR:-}"
 CFG_DISTRIBUTOR_URL="${FPKCFG_DISTRIBUTOR_URL:-}"
 CFG_OS_MIN_VERSION="${FPKCFG_OS_MIN_VERSION:-1.1.0}"
 CFG_BRAND_VERSION_ORDER="${FPKCFG_BRAND_VERSION_ORDER:-dsh,npm}"
-# 体积门禁（MB；0 = 不检查。任务① 验收口径 fpk≈100MiB，留余量设 200）
-CFG_SIZE_LIMIT_MB="${FPKCFG_SIZE_LIMIT_MB:-200}"
+# 体积门禁（MB；0 = 不检查）。配置缺失时默认关闭 —— 2026-12-12 用户决定不再按体积卡发布
+CFG_SIZE_LIMIT_MB="${FPKCFG_SIZE_LIMIT_MB:-0}"
 # 共享区（@appshare）目录名：根路径由 TRIM_PKGVAR 自动推导，此处只定根下目录名
 # ⚠ 必须用 "-" 而非 ":-"：:- 会把配置里的空串当成"未设置"而回退成默认值，
 #   导致「配置留空=不创建」失效（实测踩过）。空 = 不创建，故默认就是空。
