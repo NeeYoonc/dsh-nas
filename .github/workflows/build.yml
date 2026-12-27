@@ -113,9 +113,11 @@ jobs:
           LEFTHOOK: '0'
         run: |
           set -uo pipefail
-          LOGS=$(ls -1t build/master-build/*.log assets/pnpm-install.log 2>/dev/null | head -3 || true)
+          # 实际构建日志在 build/master-build/build/pnpm-build.log（子目录），旧 glob 匹配不到它，
+          # 导致 0.4.0 缺 typescript7 时学习器只扫了 pnpm-install.log → 闭环失灵（2026-12-27 修）。
+          LOGS=$(ls -1t build/master-build/*.log build/master-build/*/*.log assets/pnpm-install.log 2>/dev/null | head -5 || true)
           if [ -z "${LOGS:-}" ]; then
-            echo "… 未找到构建日志（build/master-build/*.log、assets/pnpm-install.log），跳过自动学习"
+            echo "… 未找到构建日志（build/master-build/**/*.log、assets/pnpm-install.log），跳过自动学习"
             exit 0
           fi
           echo "… 从失败日志自动学习（$LOGS）…"
